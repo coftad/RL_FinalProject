@@ -78,15 +78,13 @@ class ValCallback(BaseCallback):
     """Greedy evaluation on the validation set; keeps the best checkpoint.
     Uses an unshaped env, so selection is by success rate, then the original (unshaped) return."""
 
-    def __init__(self, val_set, memory, freq, out, goal_features=False):
+    def __init__(self, val_set, memory, freq, out):
         super().__init__()
         self.val_set, self.memory, self.freq, self.out = val_set, memory, freq, out
-        self.goal_features = goal_features
         self.rows, self.best = [], None
 
     def _evaluate(self):
-        d = pd.DataFrame(W.evaluate(self.val_set, self.memory, q_fn=q_policy(self.model),
-                                    goal_features=self.goal_features))
+        d = pd.DataFrame(W.evaluate(self.val_set, self.memory, q_fn=q_policy(self.model)))
         row = dict(step=self.num_timesteps, success=d.success.mean(), actions=d.actions.mean(),
                    extra=d.extra_actions.mean(), invalid=d.invalid_moves.mean(), ret=d.ret.mean(),
                    eps=self.model.exploration_rate, wall=time.time() - self.t0)
@@ -113,7 +111,7 @@ class ValCallback(BaseCallback):
 
 
 def train(memory, seed, steps=1_000_000, eval_freq=50_000, device="cpu", out_dir="runs", tag=None,
-          goal_features=False, shaping=False):
+          shaping=True):
     torch.set_num_threads(1)
     name = tag or f"{'memory' if memory else 'current'}_s{seed}"
     out = ROOT / out_dir / name
@@ -121,12 +119,11 @@ def train(memory, seed, steps=1_000_000, eval_freq=50_000, device="cpu", out_dir
     val_set = load_scenarios("val")
     eval_keys = frozenset(s.key() for s in val_set + load_scenarios("test"))
 
-    base = W.WarehouseNavEnv(memory=bool(memory), exclude=eval_keys, goal_features=goal_features,
-                             shaping=shaping)
+    base = W.WarehouseNavEnv(memory=bool(memory), exclude=eval_keys, shaping=shaping)
     env = ScenarioLog(Monitor(base))
     model = DQN("MlpPolicy", env, seed=seed, device=device, verbose=0, **DQN_KWARGS)
     model.set_logger(configure(str(out), ["csv", "tensorboard"]))
-    cb = ValCallback(val_set, bool(memory), eval_freq, out, goal_features)
+    cb = ValCallback(val_set, bool(memory), eval_freq, out)
 
     t0 = time.time()
     model.learn(total_timesteps=steps, callback=cb, log_interval=20)
@@ -137,7 +134,7 @@ def train(memory, seed, steps=1_000_000, eval_freq=50_000, device="cpu", out_dir
         out / "train_scenarios.csv.gz", index=False)
     pd.DataFrame(env.episodes, columns=["success", "actions", "invalid_moves", "raw_return"]).to_csv(
         out / "train_episodes.csv.gz", index=False)
-    meta = dict(memory=bool(memory), seed=seed, goal_features=goal_features, shaping=shaping,
+    meta = dict(memory=bool(memory), seed=seed, shaping=shaping,
                 obs_dim=int(base.observation_space.shape[0]), steps=steps, eval_freq=eval_freq, device=device,
                 wall_seconds=wall, steps_per_sec=steps / wall, episodes=len(env.env.get_episode_rewards()),
                 rejections=dict(base.rejections), best=dict(zip(["success", "ret"], cb.best)),
@@ -159,9 +156,7 @@ if __name__ == "__main__":
     p.add_argument("--eval-freq", type=int, default=50_000)
     p.add_argument("--device", default="cpu")
     p.add_argument("--out-dir", default="runs")
-    p.add_argument("--goal-features", type=int, default=0)
-    p.add_argument("--shaping", type=int, default=0)
+    p.add_argument("--shaping", type=int, default=1)
     a = p.parse_args()
-    m = train(a.memory, a.seed, a.steps, a.eval_freq, a.device, a.out_dir, goal_features=bool(a.goal_features),
-              shaping=bool(a.shaping))
+    m = train(a.memory, a.seed, a.steps, a.eval_freq, a.device, a.out_dir, shaping=bool(a.shaping))
     print(json.dumps({k: m[k] for k in ["wall_seconds", "steps_per_sec", "episodes", "best"]}))

@@ -63,9 +63,6 @@ SLOT_EDGE = NBR_EDGE.ravel()[SLOTS]
 OBS_LAYOUT, OBS_OPEN, OBS_BLOCKED = 0, N_NODES * 4, N_NODES * 8
 OBS_POS, OBS_GOAL, OBS_HEAD = N_NODES * 12, N_NODES * 13, N_NODES * 14
 OBS_DIM = OBS_HEAD + 4
-# Optional goal-relative inputs (+4): goal offset in robot frame (forward, right) and map frame (dx, dy)
-N_GOAL_FEATS = 4
-GOAL_SCALE = max(N_AISLES, N_LEVELS) - 1
 LAYOUT = (NBR_EDGE.ravel() >= 0).astype(np.float32)
 
 
@@ -177,17 +174,14 @@ class WarehouseNavEnv(gym.Env):
     metadata = {"render_modes": []}
 
     def __init__(self, memory=True, scenarios=None, exclude=frozenset(), max_steps=MAX_STEPS,
-                 goal_features=False, shaping=False):
+                 shaping=False):
         self.memory = memory
         self.shaping = shaping
-        self.goal_features = goal_features
         self.scenarios = scenarios
         self.exclude = exclude
         self.max_steps = max_steps
         self.action_space = spaces.Discrete(3)
-        dim = OBS_DIM + (N_GOAL_FEATS if goal_features else 0)
-        low = -1.0 if goal_features else 0.0
-        self.observation_space = spaces.Box(low, 1.0, (dim,), np.float32)
+        self.observation_space = spaces.Box(0.0, 1.0, (OBS_DIM,), np.float32)
         self.rejections = Counter()
         self._next = 0
 
@@ -252,7 +246,7 @@ class WarehouseNavEnv(gym.Env):
             n = NBR_NODE[n, self.heading]
 
     def _obs(self):
-        obs = np.zeros(self.observation_space.shape[0], dtype=np.float32)
+        obs = np.zeros(OBS_DIM, dtype=np.float32)
         obs[:OBS_OPEN] = LAYOUT
         st = self.status[SLOT_EDGE]
         obs[OBS_OPEN + SLOTS] = st == OPEN
@@ -260,21 +254,11 @@ class WarehouseNavEnv(gym.Env):
         obs[OBS_POS + self.pos] = 1
         obs[OBS_GOAL + self.goal] = 1
         obs[OBS_HEAD + self.heading] = 1
-        if self.goal_features:
-            obs[OBS_DIM:] = goal_offsets(self.pos, self.goal, self.heading)
         return obs
 
     def _info(self, rejected):
         return dict(success=self.pos == self.goal, rejected=rejected, steps=self.steps,
                     invalid_moves=self.invalid_moves, oracle_actions=self.scenario.oracle_actions)
-
-
-def goal_offsets(pos, goal, heading):
-    """(forward, right) to goal in robot frame, then (dx, dy) in map frame; all scaled to [-1, 1]."""
-    (x, y), (gx, gy) = node_xy(pos), node_xy(goal)
-    dx, dy = gx - x, gy - y
-    hx, hy = DIRS[heading]
-    return np.array([dx * hx + dy * hy, dx * hy - dy * hx, dx, dy], dtype=np.float32) / GOAL_SCALE
 
 
 def known_blocked_from_obs(obs):
@@ -322,9 +306,9 @@ class Oracle:
 
 
 # ---- Evaluation ----
-def evaluate(scenarios, memory, policy=None, q_fn=None, keep_paths=False, goal_features=False):
+def evaluate(scenarios, memory, policy=None, q_fn=None, keep_paths=False):
     """Run every scenario once. Give either `policy(env, obs)` or batched `q_fn(obs_batch) -> actions`."""
-    envs = [WarehouseNavEnv(memory=memory, goal_features=goal_features) for _ in scenarios]
+    envs = [WarehouseNavEnv(memory=memory) for _ in scenarios]
     obs = np.stack([e.reset(options={"scenario": s})[0] for e, s in zip(envs, scenarios)])
     rets = np.zeros(len(envs))
     live = np.ones(len(envs), dtype=bool)
