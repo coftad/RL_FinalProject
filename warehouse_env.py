@@ -110,6 +110,16 @@ def greedy_action(dist, n, h, impassable):
     return int(np.argmin(vals))
 
 
+# Empty-map actions-to-goal from every (node, heading): STATIC_DIST[goal, node, heading]
+STATIC_DIST = np.stack([plan_distances(g, np.zeros(N_EDGES, dtype=bool)) for g in range(N_NODES)])
+GAMMA = 0.99
+
+
+def potential(node, heading, goal):
+    """Shaping potential: minus empty-map actions to goal (0 at the goal). Uses only the static layout."""
+    return -float(STATIC_DIST[goal, node, heading])
+
+
 # ---- Scenarios ----
 @dataclass(frozen=True)
 class Scenario:
@@ -167,8 +177,9 @@ class WarehouseNavEnv(gym.Env):
     metadata = {"render_modes": []}
 
     def __init__(self, memory=True, scenarios=None, exclude=frozenset(), max_steps=MAX_STEPS,
-                 goal_features=False):
+                 goal_features=False, shaping=False):
         self.memory = memory
+        self.shaping = shaping
         self.goal_features = goal_features
         self.scenarios = scenarios
         self.exclude = exclude
@@ -201,6 +212,7 @@ class WarehouseNavEnv(gym.Env):
 
     def step(self, action):
         action = int(action)
+        phi_before = potential(self.pos, self.heading, self.goal)
         reward, rejected = R_STEP, False
         if action == FORWARD:
             e = NBR_EDGE[self.pos, self.heading]
@@ -220,7 +232,11 @@ class WarehouseNavEnv(gym.Env):
         if terminated:
             reward += R_GOAL
         truncated = self.steps >= self.max_steps and not terminated
-        return self._obs(), reward, terminated, truncated, self._info(rejected)
+        info = self._info(rejected)
+        info["raw_reward"] = reward
+        if self.shaping:   # potential-based: F = γ·Φ(s') − Φ(s), Φ(goal) = 0
+            reward += GAMMA * potential(self.pos, self.heading, self.goal) - phi_before
+        return self._obs(), reward, terminated, truncated, info
 
     def _sense(self):
         """Look straight ahead edge by edge; stop at the first blocked edge or a wall/shelf."""

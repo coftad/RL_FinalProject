@@ -48,7 +48,7 @@ class ScenarioLog(gym.Wrapper):
 
     def __init__(self, env):
         super().__init__(env)
-        self.log = []
+        self.log, self.episodes, self._raw = [], [], 0.0
 
     def reset(self, **kw):
         obs, info = self.env.reset(**kw)
@@ -58,8 +58,11 @@ class ScenarioLog(gym.Wrapper):
 
     def step(self, a):
         obs, r, term, trunc, info = self.env.step(a)
+        self._raw += info["raw_reward"]
         if term or trunc:
             info["is_success"] = info["success"]
+            self.episodes.append((info["success"], info["steps"], info["invalid_moves"], self._raw))
+            self._raw = 0.0
         return obs, r, term, trunc, info
 
 
@@ -72,7 +75,8 @@ def q_policy(model):
 
 
 class ValCallback(BaseCallback):
-    """Greedy evaluation on the validation set; keeps the best checkpoint."""
+    """Greedy evaluation on the validation set; keeps the best checkpoint.
+    Uses an unshaped env, so selection is by success rate, then the original (unshaped) return."""
 
     def __init__(self, val_set, memory, freq, out, goal_features=False):
         super().__init__()
@@ -109,7 +113,7 @@ class ValCallback(BaseCallback):
 
 
 def train(memory, seed, steps=1_000_000, eval_freq=50_000, device="cpu", out_dir="runs", tag=None,
-          goal_features=False):
+          goal_features=False, shaping=False):
     torch.set_num_threads(1)
     name = tag or f"{'memory' if memory else 'current'}_s{seed}"
     out = ROOT / out_dir / name
@@ -117,7 +121,8 @@ def train(memory, seed, steps=1_000_000, eval_freq=50_000, device="cpu", out_dir
     val_set = load_scenarios("val")
     eval_keys = frozenset(s.key() for s in val_set + load_scenarios("test"))
 
-    base = W.WarehouseNavEnv(memory=bool(memory), exclude=eval_keys, goal_features=goal_features)
+    base = W.WarehouseNavEnv(memory=bool(memory), exclude=eval_keys, goal_features=goal_features,
+                             shaping=shaping)
     env = ScenarioLog(Monitor(base))
     model = DQN("MlpPolicy", env, seed=seed, device=device, verbose=0, **DQN_KWARGS)
     model.set_logger(configure(str(out), ["csv", "tensorboard"]))
@@ -130,7 +135,9 @@ def train(memory, seed, steps=1_000_000, eval_freq=50_000, device="cpu", out_dir
 
     pd.DataFrame(env.log, columns=["start", "goal", "heading", "blocked", "oracle_actions"]).to_csv(
         out / "train_scenarios.csv.gz", index=False)
-    meta = dict(memory=bool(memory), seed=seed, goal_features=goal_features,
+    pd.DataFrame(env.episodes, columns=["success", "actions", "invalid_moves", "raw_return"]).to_csv(
+        out / "train_episodes.csv.gz", index=False)
+    meta = dict(memory=bool(memory), seed=seed, goal_features=goal_features, shaping=shaping,
                 obs_dim=int(base.observation_space.shape[0]), steps=steps, eval_freq=eval_freq, device=device,
                 wall_seconds=wall, steps_per_sec=steps / wall, episodes=len(env.env.get_episode_rewards()),
                 rejections=dict(base.rejections), best=dict(zip(["success", "ret"], cb.best)),
@@ -153,6 +160,8 @@ if __name__ == "__main__":
     p.add_argument("--device", default="cpu")
     p.add_argument("--out-dir", default="runs")
     p.add_argument("--goal-features", type=int, default=0)
+    p.add_argument("--shaping", type=int, default=0)
     a = p.parse_args()
-    m = train(a.memory, a.seed, a.steps, a.eval_freq, a.device, a.out_dir, goal_features=bool(a.goal_features))
+    m = train(a.memory, a.seed, a.steps, a.eval_freq, a.device, a.out_dir, goal_features=bool(a.goal_features),
+              shaping=bool(a.shaping))
     print(json.dumps({k: m[k] for k in ["wall_seconds", "steps_per_sec", "episodes", "best"]}))
