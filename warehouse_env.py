@@ -249,3 +249,70 @@ def known_blocked_from_obs(obs):
     m = np.zeros(N_EDGES, dtype=bool)
     m[SLOT_EDGE[obs[OBS_BLOCKED + SLOTS] > 0.5]] = True
     return m
+
+
+# ---- Fixed scenario sets ----
+def make_scenario_set(count, seed, exclude=frozenset()):
+    """`count` unique valid scenarios, none in `exclude`. Returns (scenarios, rejection counts)."""
+    rng, stats = np.random.default_rng(seed), Counter()
+    taken, out = set(exclude), []
+    while len(out) < count:
+        sc = sample_scenario(rng, frozenset(taken), stats)
+        taken.add(sc.key())
+        out.append(sc)
+    return out, stats
+
+
+# ---- Baseline policies: act(env, obs) -> action ----
+class Replanner:
+    """Dijkstra/BFS on (node, heading), unknown edges assumed open.
+    Uses only blocked edges visible in the observation (memory or current view, set by the env)."""
+
+    def __init__(self):
+        self._key = None
+
+    def __call__(self, env, obs):
+        known = known_blocked_from_obs(obs)
+        key = (env.goal, known.tobytes())
+        if key != self._key:
+            self._key, self._dist = key, plan_distances(env.goal, known)
+        return greedy_action(self._dist, env.pos, env.heading, known)
+
+
+class Oracle:
+    """Knows the true obstacles (lower bound only)."""
+
+    def __call__(self, env, obs):
+        if getattr(self, "_sc", None) is not env.scenario:
+            self._sc, self._dist = env.scenario, plan_distances(env.goal, env.true_blocked)
+        return greedy_action(self._dist, env.pos, env.heading, env.true_blocked)
+
+
+# ---- Evaluation ----
+def evaluate(scenarios, memory, policy=None, q_fn=None, keep_paths=False):
+    """Run every scenario once. Give either `policy(env, obs)` or batched `q_fn(obs_batch) -> actions`."""
+    envs = [WarehouseNavEnv(memory=memory) for _ in scenarios]
+    obs = np.stack([e.reset(options={"scenario": s})[0] for e, s in zip(envs, scenarios)])
+    rets = np.zeros(len(envs))
+    live = np.ones(len(envs), dtype=bool)
+    while live.any():
+        idx = np.flatnonzero(live)
+        if q_fn is not None:
+            acts = q_fn(obs[idx])
+        else:
+            acts = [policy(envs[i], obs[i]) for i in idx]
+        for i, a in zip(idx, acts):
+            o, r, term, trunc, _ = envs[i].step(a)
+            obs[i], rets[i] = o, rets[i] + r
+            if term or trunc:
+                live[i] = False
+    rows = []
+    for k, (e, s) in enumerate(zip(envs, scenarios)):
+        ok = e.pos == e.goal
+        row = dict(scenario=k, success=ok, actions=e.steps, oracle_actions=s.oracle_actions,
+                   extra_actions=e.steps - s.oracle_actions if ok else np.nan,
+                   invalid_moves=e.invalid_moves, ret=rets[k], n_blocked=len(s.blocked))
+        if keep_paths:
+            row["action_seq"], row["trajectory"] = list(e.actions), list(e.trajectory)
+        rows.append(row)
+    return rows
