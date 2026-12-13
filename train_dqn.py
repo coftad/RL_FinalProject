@@ -1,4 +1,4 @@
-"""Train one DQN run (SB3 default hyperparameters) with validation checkpoints.
+"""Train one DQN run with validation checkpoints.
 Usage: python train_dqn.py --memory 1 --seed 0 [--steps 1000000 --eval-freq 50000 --device cpu]"""
 import argparse
 import json
@@ -18,6 +18,23 @@ from stable_baselines3.common.monitor import Monitor
 import warehouse_env as W
 
 ROOT = Path(__file__).resolve().parent
+
+# Same settings for both conditions (anything not listed = SB3 default)
+DQN_KWARGS = dict(
+    policy_kwargs=dict(net_arch=[256, 256], activation_fn=torch.nn.ReLU),
+    learning_rate=1e-4,
+    gamma=0.99,
+    buffer_size=100_000,
+    batch_size=64,
+    learning_starts=10_000,
+    train_freq=4,
+    gradient_steps=1,
+    target_update_interval=5_000,   # hard update (tau = 1.0)
+    tau=1.0,
+    exploration_initial_eps=1.0,
+    exploration_final_eps=0.05,
+    exploration_fraction=0.4,
+)
 
 
 def load_scenarios(name):
@@ -99,7 +116,7 @@ def train(memory, seed, steps=1_000_000, eval_freq=50_000, device="cpu", out_dir
 
     base = W.WarehouseNavEnv(memory=bool(memory), exclude=eval_keys)
     env = ScenarioLog(Monitor(base))
-    model = DQN("MlpPolicy", env, seed=seed, device=device, verbose=0)   # SB3 defaults
+    model = DQN("MlpPolicy", env, seed=seed, device=device, verbose=0, **DQN_KWARGS)
     model.set_logger(configure(str(out), ["csv", "tensorboard"]))
     cb = ValCallback(val_set, bool(memory), eval_freq, out)
 
@@ -116,7 +133,8 @@ def train(memory, seed, steps=1_000_000, eval_freq=50_000, device="cpu", out_dir
                 hyperparams={k: str(getattr(model, k)) for k in
                              ["learning_rate", "buffer_size", "learning_starts", "batch_size", "tau",
                               "gamma", "train_freq", "target_update_interval", "exploration_fraction",
-                              "exploration_final_eps", "max_grad_norm"]},
+                              "exploration_initial_eps", "exploration_final_eps", "gradient_steps",
+                              "max_grad_norm"]},
                 net_arch=str(model.q_net))
     (out / "meta.json").write_text(json.dumps(meta, indent=1))
     return meta
