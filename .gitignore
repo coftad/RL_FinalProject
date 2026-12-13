@@ -5,3 +5,4 @@ runs/
 logs/
 runs_smoke/
 runs_5m/
+runs_probe*/
