@@ -18,6 +18,9 @@ COLORS = {
     "start": (0.15, 0.45, 0.90),
     "robot": (0.10, 0.10, 0.12),
     "robot_nose": (0.20, 0.80, 0.95),
+    "view": (1.00, 0.85, 0.20),          # notebook: gold = current view
+    "seen_open": (0.17, 0.63, 0.17),     # green = seen open
+    "seen_blocked": (0.84, 0.15, 0.16),  # red = seen blocked
 }
 
 try:
