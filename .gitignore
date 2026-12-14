@@ -6,3 +6,6 @@ logs/
 runs_smoke/
 runs_5m/
 runs_probe*/
+runs_final_3m/
+runs_v2/
+runs_sb3default/

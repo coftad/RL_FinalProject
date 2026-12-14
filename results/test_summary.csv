@@ -1,0 +1,6 @@
+method,success rate,actions (successes),extra vs oracle,invalid moves / ep,timeouts,train steps,train min (CPU)
+Replan (current view),0.72,8.54,0.04,0.00,139.00,0,0
+Replan (memory),1.00,11.32,1.65,0.00,0.00,0,0
+Oracle,1.00,9.67,0.00,0.00,0.00,0,0
+DQN (current view),0.62 ± 0.03,10.87 ± 0.39,2.27 ± 0.35,0.00 ± 0.00,189.33 ± 16.77,"3,000,000",48.0
+DQN (memory),0.56 ± 0.02,10.67 ± 0.82,2.01 ± 0.79,13.44 ± 3.86,219.00 ± 9.64,"3,000,000",47.6
