@@ -10,3 +10,4 @@ runs*/**/*.zip
 runs*/**/events.out.tfevents.*
 # ...except the frozen final checkpoints (git LFS)
 !runs_final_3m/*/best_model.zip
+isaac/out/
