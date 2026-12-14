@@ -15,6 +15,8 @@ Question: can DQN learn goal-directed navigation, and does memory of seen edges 
 | `scenarios/` | Fixed validation (100) and test (500) scenarios |
 | `results/` | Test tables, figures, `final_models.json` (checkpoint hashes) |
 | `isaac_export/` | Map, scenarios and test trajectories for Isaac Sim replay |
+| `runs_final_3m/` | Final models (3M steps): logs + best checkpoints |
+| `runs/`, `runs_v2/`, `runs_sb3default/`, `runs_probe_*/` | Earlier runs (v3 1M, v2, v1, probes): logs only |
 
 ## Setup
 
@@ -30,7 +32,8 @@ python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
 
 Final models: 3 seeds × 2 conditions, 3M steps each (about 36 min per run on one CPU thread when the machine is otherwise idle).
-Run folders are not in git; their checkpoint hashes are in `results/final_models.json`.
+Run logs for every run are in `runs*/`. Only the final checkpoints (`runs_final_3m/*/best_model.zip`) are kept, via git LFS; their hashes are in `results/final_models.json`.
+After cloning, run `git lfs pull` to download them.
 
 ## Test results (500 scenarios, DQN = mean ± std over 3 seeds)
 
@@ -38,11 +41,10 @@ Run folders are not in git; their checkpoint hashes are in `results/final_models
 |---|---|---|---|
 | Replan (current view) | 0.72 | 0.04 | 0 |
 | Replan (memory) | 1.00 | 1.65 | 0 |
-| Oracle | 1.00 | 0 | 0 |
 | DQN (current view) | 0.62 ± 0.03 | 2.27 ± 0.35 | 0 |
 | DQN (memory) | 0.56 ± 0.02 | 2.01 ± 0.79 | 13.4 ± 3.9 |
 
-Extra actions are measured on successful episodes only.
+Extra actions are measured on successful episodes only. The oracle (true obstacles) is always optimal, so it is only the reference for extra actions.
 
 ## Earlier draft
 

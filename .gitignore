@@ -1,11 +1,12 @@
 .venv/
 __pycache__/
 .ipynb_checkpoints/
-runs/
 logs/
 runs_smoke/
 runs_5m/
-runs_probe*/
-runs_final_3m/
-runs_v2/
-runs_sb3default/
+
+# Run folders: keep logs/results, drop checkpoints and tensorboard files
+runs*/**/*.zip
+runs*/**/events.out.tfevents.*
+# ...except the frozen final checkpoints (git LFS)
+!runs_final_3m/*/best_model.zip
