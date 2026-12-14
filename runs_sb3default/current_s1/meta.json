@@ -1,0 +1,34 @@
+{
+ "memory": false,
+ "seed": 1,
+ "steps": 1000000,
+ "eval_freq": 50000,
+ "device": "cpu",
+ "wall_seconds": 331.52088809013367,
+ "steps_per_sec": 3016.4011859431334,
+ "episodes": 5834,
+ "rejections": {
+  "too_short": 1829,
+  "accepted": 5835,
+  "unreachable": 305,
+  "in_eval_set": 6
+ },
+ "best": {
+  "success": 0.38,
+  "ret": -123.15
+ },
+ "hyperparams": {
+  "learning_rate": "0.0001",
+  "buffer_size": "1000000",
+  "learning_starts": "100",
+  "batch_size": "32",
+  "tau": "1.0",
+  "gamma": "0.99",
+  "train_freq": "TrainFreq(frequency=4, unit=<TrainFrequencyUnit.STEP: 'step'>)",
+  "target_update_interval": "10000",
+  "exploration_fraction": "0.1",
+  "exploration_final_eps": "0.05",
+  "max_grad_norm": "10"
+ },
+ "net_arch": "QNetwork(\n  (features_extractor): FlattenExtractor(\n    (flatten): Flatten(start_dim=1, end_dim=-1)\n  )\n  (q_net): Sequential(\n    (0): Linear(in_features=676, out_features=64, bias=True)\n    (1): ReLU()\n    (2): Linear(in_features=64, out_features=64, bias=True)\n    (3): ReLU()\n    (4): Linear(in_features=64, out_features=3, bias=True)\n  )\n)"
+}
